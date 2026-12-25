@@ -1,0 +1,158 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidCategory(category) {
+      return category is string && category in ['mutual_funds', 'etf', 'stocks', 'gold_silver'];
+    }
+
+    function isValidIsoDate(dateStr) {
+      return dateStr is string && dateStr.size() == 10 && dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidCurrency(currency) {
+      return currency is string && currency in ['INR', 'USD', 'EUR', 'GBP'];
+    }
+
+    function isValidInvestment(data, userId) {
+      let hasNotes = 'notes' in data;
+      return data.keys().hasAll([
+          'ownerId', 'name', 'category', 'purchaseDate',
+          'purchasePrice', 'currentPrice', 'quantity', 'sortOrder',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'category', 'purchaseDate',
+          'purchasePrice', 'currentPrice', 'quantity', 'sortOrder',
+          'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && isValidCategory(data.category)
+        && isValidIsoDate(data.purchaseDate)
+        && data.purchasePrice is number
+        && data.purchasePrice > 0
+        && data.purchasePrice <= 1000000000
+        && data.currentPrice is number
+        && data.currentPrice >= 0
+        && data.currentPrice <= 1000000000
+        && data.quantity is number
+        && data.quantity > 0
+        && data.quantity <= 1000000000
+        && data.sortOrder is number
+        && data.sortOrder >= 0
+        && data.sortOrder <= 100000
+        && (!hasNotes || (data.notes is string && data.notes.size() <= 200))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPreferences(data, userId) {
+      return data.keys().hasAll(['ownerId', 'currency', 'categoryOrder', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'currency', 'categoryOrder', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidCurrency(data.currency)
+        && data.categoryOrder is list
+        && data.categoryOrder.size() == 4
+        && data.categoryOrder[0] is string
+        && data.categoryOrder.hasAll(['mutual_funds', 'etf', 'stocks', 'gold_silver'])
+        && data.categoryOrder.hasOnly(['mutual_funds', 'etf', 'stocks', 'gold_silver'])
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId}/investments/{investmentId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(investmentId) && existing().ownerId == request.auth.uid;
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(investmentId)
+        && isValidInvestment(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(investmentId)
+        && isValidInvestment(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: full edit or quick price update
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'purchaseDate', 'purchasePrice',
+            'currentPrice', 'quantity', 'sortOrder', 'notes', 'updatedAt'
+          ])
+          ||
+          // Action: manual reorder
+          incoming().diff(existing()).affectedKeys().hasOnly(['sortOrder', 'updatedAt'])
+        );
+
+      allow delete: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(investmentId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isOwner(userId) && isValidId(userId) && settingId == 'preferences' && existing().ownerId == request.auth.uid;
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && settingId == 'preferences'
+        && isValidPreferences(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && settingId == 'preferences'
+        && isValidPreferences(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['currency', 'categoryOrder', 'updatedAt']);
+
+      allow delete: if false;
+    }
+  }
+}

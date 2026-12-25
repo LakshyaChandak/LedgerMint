@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "Investment": {
+      "title": "Investment",
+      "description": "A single portfolio holding belonging to a signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the owning Firebase user."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name or ticker of the investment."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["mutual_funds", "etf", "stocks", "gold_silver"],
+          "description": "Asset category."
+        },
+        "purchaseDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "ISO date string (YYYY-MM-DD) when purchased."
+        },
+        "purchasePrice": {
+          "type": "number",
+          "description": "Purchase price per unit (> 0)."
+        },
+        "currentPrice": {
+          "type": "number",
+          "description": "Current market price per unit (>= 0)."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Number of units or grams held (> 0)."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Manual sorting order index (0..100000)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional broker or SIP note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "category",
+        "purchaseDate",
+        "purchasePrice",
+        "currentPrice",
+        "quantity",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Per-user portfolio display preferences including manual category order and currency.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the owning Firebase user."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["INR", "USD", "EUR", "GBP"],
+          "description": "Preferred display currency."
+        },
+        "categoryOrder": {
+          "type": "array",
+          "description": "Manual display order for the 4 categories (max 4 entries)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["ownerId", "currency", "categoryOrder", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/investments/{investmentId}": {
+      "schema": { "$ref": "#/entities/Investment" },
+      "description": "Private investment holdings owned by userId."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Private portfolio preferences document (settingId = 'preferences')."
+    }
+  }
+}

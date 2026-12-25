@@ -1,0 +1,6 @@
+{
+  "name": "LedgerMint",
+  "description": "Android-first investment tracker for mutual funds, ETFs, stocks, and gold & silver with manual sorting and 1yr, 3yr, and 5yr ROI analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
